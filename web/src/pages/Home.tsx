@@ -1,7 +1,14 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useDecisions } from '../hooks/useDecisions';
-import { isOverdue, SUGGESTED_TAGS, sortByReviewDate } from '../lib/decisions';
+import {
+  DECISION_SORTS,
+  isOverdue,
+  SUGGESTED_TAGS,
+  sortByReviewDate,
+  sortDecisions,
+  type DecisionSort,
+} from '../lib/decisions';
 import { buttonPrimary, mutedText, sectionTitle, select } from '../components/ui';
 import type { Decision, DecisionStatus } from '../types';
 import DecisionCard from '../components/DecisionCard';
@@ -12,6 +19,7 @@ export default function Home() {
   const { decisions, loading, error } = useDecisions();
   const [tag, setTag] = useState<string>('all');
   const [status, setStatus] = useState<StatusFilter>('all');
+  const [sort, setSort] = useState<DecisionSort>('created-desc');
 
   if (loading) return <p className={`${mutedText} pt-10 text-center`}>Loading decisions…</p>;
   if (error) {
@@ -29,16 +37,29 @@ export default function Home() {
   );
 
   const due = sortByReviewDate(decisions.filter(isOverdue)).filter(matches);
-  const recent = decisions.filter(matches).slice(0, 20);
+  const recent = sortDecisions(decisions.filter(matches), sort).slice(0, 20);
+  const recentLabel = status === 'reviewed'
+    ? 'Reviewed'
+    : sort === 'created-desc' ? 'Recent' : 'Decisions';
 
   return (
     <>
       <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Home</h1>
-          <p className={mutedText}>Due first, then the latest.</p>
+          <p className={mutedText}>Due first, then the rest in your chosen order.</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <select
+            aria-label="Sort decisions"
+            className={`${select} w-44`}
+            value={sort}
+            onChange={(event) => setSort(event.target.value as DecisionSort)}
+          >
+            {DECISION_SORTS.map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
           <select
             aria-label="Filter by tag"
             className={`${select} w-32`}
@@ -89,9 +110,7 @@ export default function Home() {
 
       {recent.length > 0 && (
         <section>
-          <h2 className={`${sectionTitle} mb-3`}>
-            {status === 'reviewed' ? 'Reviewed' : 'Recent'}
-          </h2>
+          <h2 className={`${sectionTitle} mb-3`}>{recentLabel}</h2>
           <div className="grid gap-3">
             {recent.map((entry) => <DecisionCard key={entry.id} decision={entry} />)}
           </div>

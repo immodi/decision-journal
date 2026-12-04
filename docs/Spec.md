@@ -158,7 +158,8 @@ Email and password sign-in and registration. Google sign-in is offered as an opt
 Two sections:
 
 - **Due for review:** open decisions whose `reviewDate` is now or earlier, oldest first.
-- **Recent:** the latest decisions, newest first.
+- **Recent:** the latest decisions, newest first. This list can be sorted by creation date,
+  review date, confidence or title.
 
 A prominent “New decision” button. A filter by tag and by status (open or reviewed). Each item in “Due for review” carries a “Review” action and a “Postpone” action, the latter only until it has been used once (section 6.5).
 

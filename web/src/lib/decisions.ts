@@ -76,3 +76,61 @@ export function sortByReviewDate(list: Decision[]): Decision[] {
     (a, b) => (toDate(a.reviewDate)?.getTime() ?? 0) - (toDate(b.reviewDate)?.getTime() ?? 0),
   );
 }
+
+export type DecisionSort =
+  | 'created-desc'
+  | 'created-asc'
+  | 'review-asc'
+  | 'review-desc'
+  | 'confidence-desc'
+  | 'confidence-asc'
+  | 'title-asc';
+
+export const DECISION_SORTS: Array<readonly [DecisionSort, string]> = [
+  ['created-desc', 'Newest first'],
+  ['created-asc', 'Oldest first'],
+  ['review-asc', 'Review date · earliest'],
+  ['review-desc', 'Review date · latest'],
+  ['confidence-desc', 'Confidence · high to low'],
+  ['confidence-asc', 'Confidence · low to high'],
+  ['title-asc', 'Title · A to Z'],
+];
+
+function timeOf(value: Timestamp | null | undefined): number | null {
+  return toDate(value)?.getTime() ?? null;
+}
+
+/** Sorts a copy of the list, keeping entries without a date at the end. */
+export function sortDecisions(list: Decision[], sort: DecisionSort): Decision[] {
+  const sorted = [...list];
+
+  switch (sort) {
+    case 'created-desc':
+      return sorted.sort((a, b) => (timeOf(b.createdAt) ?? 0) - (timeOf(a.createdAt) ?? 0));
+    case 'created-asc':
+      return sorted.sort((a, b) => {
+        const first = timeOf(a.createdAt);
+        const second = timeOf(b.createdAt);
+        if (first === null) return second === null ? 0 : 1;
+        if (second === null) return -1;
+        return first - second;
+      });
+    case 'review-asc':
+    case 'review-desc': {
+      const direction = sort === 'review-asc' ? 1 : -1;
+      return sorted.sort((a, b) => {
+        const first = timeOf(a.reviewDate);
+        const second = timeOf(b.reviewDate);
+        if (first === null) return second === null ? 0 : 1;
+        if (second === null) return -1;
+        return (first - second) * direction;
+      });
+    }
+    case 'confidence-desc':
+      return sorted.sort((a, b) => b.confidence - a.confidence);
+    case 'confidence-asc':
+      return sorted.sort((a, b) => a.confidence - b.confidence);
+    case 'title-asc':
+      return sorted.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }));
+  }
+}

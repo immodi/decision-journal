@@ -62,8 +62,10 @@ class HomeFragment : Fragment() {
         binding.recentList.adapter = recentAdapter
 
         buildStatusChips()
+        buildSortChips()
 
         binding.statusGroup.setOnCheckedStateChangeListener { _, _ -> render() }
+        binding.sortGroup.setOnCheckedStateChangeListener { _, _ -> render() }
         binding.tagGroup.setOnCheckedStateChangeListener { group, _ ->
             selectedTag = checkedChipTag(group)?.ifEmpty { null }
             render()
@@ -111,6 +113,22 @@ class HomeFragment : Fragment() {
         (binding.statusGroup.getChildAt(0) as? Chip)?.isChecked = true
     }
 
+    private fun buildSortChips() {
+        val options = listOf(
+            "created-desc" to getString(R.string.sort_newest),
+            "created-asc" to getString(R.string.sort_oldest),
+            "review-asc" to getString(R.string.sort_review_soonest),
+            "review-desc" to getString(R.string.sort_review_latest),
+            "confidence-desc" to getString(R.string.sort_confidence_high),
+            "confidence-asc" to getString(R.string.sort_confidence_low),
+            "title-asc" to getString(R.string.sort_title),
+        )
+        options.forEach { (value, label) ->
+            binding.sortGroup.addView(newChip(label, value))
+        }
+        (binding.sortGroup.getChildAt(0) as? Chip)?.isChecked = true
+    }
+
     private fun checkedChipTag(group: ChipGroup): String? {
         val id = group.checkedChipId
         if (id == View.NO_ID) return null
@@ -140,14 +158,15 @@ class HomeFragment : Fragment() {
 
     private fun render() {
         val status = checkedChipTag(binding.statusGroup) ?: "all"
+        val sort = checkedChipTag(binding.sortGroup) ?: "created-desc"
         val tagFilter = selectedTag
         val matches = allDecisions.filter { decision ->
             (tagFilter == null || decision.tags.contains(tagFilter)) &&
                 (status == "all" || decision.status == status)
         }
 
-        val due = matches.filter { it.isDue }.sortedBy { it.reviewDate?.seconds ?: 0L }
-        val recent = matches.take(20)
+        val due = matches.filter { it.isDue }.sortedBy { it.reviewDate?.seconds ?: Long.MAX_VALUE }
+        val recent = sortDecisions(matches, sort).take(20)
 
         dueAdapter.submit(due)
         recentAdapter.submit(recent)
@@ -162,6 +181,32 @@ class HomeFragment : Fragment() {
         binding.nothingMatches.isVisible =
             allDecisions.isNotEmpty() && due.isEmpty() && recent.isEmpty()
     }
+
+    private fun sortDecisions(list: List<Decision>, sort: String): List<Decision> = when (sort) {
+        "created-asc" -> list.sortedWith(byDate({ it.createdAt?.seconds }, ascending = true))
+        "review-asc" -> list.sortedWith(byDate({ it.reviewDate?.seconds }, ascending = true))
+        "review-desc" -> list.sortedWith(byDate({ it.reviewDate?.seconds }, ascending = false))
+        "confidence-desc" -> list.sortedByDescending { it.confidence }
+        "confidence-asc" -> list.sortedBy { it.confidence }
+        "title-asc" -> list.sortedWith(Comparator { a, b ->
+            a.title.compareTo(b.title, ignoreCase = true)
+        })
+        else -> list.sortedWith(byDate({ it.createdAt?.seconds }, ascending = false))
+    }
+
+    /** Compares nullable dates, always placing entries without a date last. */
+    private fun byDate(selector: (Decision) -> Long?, ascending: Boolean): Comparator<Decision> =
+        Comparator { a, b ->
+            val first = selector(a)
+            val second = selector(b)
+            when {
+                first == null && second == null -> 0
+                first == null -> 1
+                second == null -> -1
+                ascending -> first.compareTo(second)
+                else -> second.compareTo(first)
+            }
+        }
 
     private fun openDetail(decision: Decision) {
         (activity as? MainActivity)?.openDetail(decision.id ?: return)

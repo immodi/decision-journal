@@ -92,8 +92,8 @@ first build downloads Gradle 8.9, AGP and the Firebase SDKs.
 Toolchain: JDK 21, AGP 8.7.3, Gradle 8.9, Kotlin 2.0.21, min SDK 24,
 compile/target SDK 35.
 
-Screens: sign in / register, Home (due + recent, tag and status filters),
-new decision, detail (edit, postpone, delete), review, insights, settings.
+Screens: sign in / register, Home (due + sortable recent list, tag and status
+filters), new decision, detail (edit, postpone, delete), review, insights, settings.
 
 Reminders: one AlarmManager alarm per day at the saved reminder time, delivered
 by a broadcast receiver. On Android 13+ the notification permission is

@@ -161,7 +161,11 @@ Two sections:
 - **Recent:** the latest decisions, newest first. This list can be sorted by creation date,
   review date, confidence or title.
 
-A prominent “New decision” button. A filter by tag and by status (open or reviewed). Each item in “Due for review” carries a “Review” action and a “Postpone” action, the latter only until it has been used once (section 6.5).
+A prominent “New decision” button. Filters by tag, by status (open or reviewed)
+and by creation time (any time, past day, past week, past month), plus a sort
+order. The filter and sort choices are stored locally per user and restored on
+the next launch. Each item in “Due for review” carries a “Review” action and a
+“Postpone” action, the latter only until it has been used once (section 6.5).
 
 ### 6.3 New decision
 

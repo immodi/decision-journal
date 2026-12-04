@@ -96,6 +96,31 @@ export const DECISION_SORTS: Array<readonly [DecisionSort, string]> = [
   ['title-asc', 'Title · A to Z'],
 ];
 
+export type CreatedWithin = 'all' | 'day' | 'week' | 'month';
+
+export const CREATED_WITHIN: Array<readonly [CreatedWithin, string]> = [
+  ['all', 'Any time'],
+  ['day', 'Past day'],
+  ['week', 'Past week'],
+  ['month', 'Past month'],
+];
+
+const RANGE_MS: Record<Exclude<CreatedWithin, 'all'>, number> = {
+  day: 24 * 60 * 60 * 1000,
+  week: 7 * 24 * 60 * 60 * 1000,
+  month: 30 * 24 * 60 * 60 * 1000,
+};
+
+export function matchesCreatedWithin(
+  decision: Decision,
+  range: CreatedWithin,
+  now = Date.now(),
+): boolean {
+  if (range === 'all') return true;
+  const created = toDate(decision.createdAt);
+  return created !== null && created.getTime() >= now - RANGE_MS[range];
+}
+
 function timeOf(value: Timestamp | null | undefined): number | null {
   return toDate(value)?.getTime() ?? null;
 }

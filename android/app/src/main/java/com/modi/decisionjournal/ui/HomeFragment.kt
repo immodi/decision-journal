@@ -28,10 +28,21 @@ class HomeFragment : Fragment() {
 
     private lateinit var dueAdapter: DecisionAdapter
     private lateinit var recentAdapter: DecisionAdapter
+    private lateinit var filterStore: HomeFilterStore
 
+    private var selectedStatus: String = "all"
     private var selectedTag: String? = null
+    private var selectedSort: String = "created-desc"
+    private var selectedRange: String = "all"
     private var tagItems: List<String> = emptyList()
+    private var updatingTagChips = false
     private var allDecisions: List<Decision> = emptyList()
+
+    private val rangeDays: Map<String, Long> = mapOf(
+        "day" to 1L,
+        "week" to 7L,
+        "month" to 30L,
+    )
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -61,14 +72,42 @@ class HomeFragment : Fragment() {
         binding.recentList.layoutManager = LinearLayoutManager(requireContext())
         binding.recentList.adapter = recentAdapter
 
+        filterStore = HomeFilterStore(
+            requireContext(),
+            checkNotNull(currentUid()) { "Home requires a signed-in user" },
+        )
+        filterStore.load().also { filters ->
+            selectedStatus = filters.status
+            selectedTag = filters.tag
+            selectedSort = filters.sort
+            selectedRange = filters.createdWithin
+        }
+
         buildStatusChips()
         buildSortChips()
+        buildRangeChips()
 
-        binding.statusGroup.setOnCheckedStateChangeListener { _, _ -> render() }
-        binding.sortGroup.setOnCheckedStateChangeListener { _, _ -> render() }
-        binding.tagGroup.setOnCheckedStateChangeListener { group, _ ->
-            selectedTag = checkedChipTag(group)?.ifEmpty { null }
+        binding.statusGroup.setOnCheckedStateChangeListener { _, _ ->
+            selectedStatus = checkedChipTag(binding.statusGroup) ?: "all"
+            saveFilters()
             render()
+        }
+        binding.sortGroup.setOnCheckedStateChangeListener { _, _ ->
+            selectedSort = checkedChipTag(binding.sortGroup) ?: "created-desc"
+            saveFilters()
+            render()
+        }
+        binding.rangeGroup.setOnCheckedStateChangeListener { _, _ ->
+            selectedRange = checkedChipTag(binding.rangeGroup) ?: "all"
+            saveFilters()
+            render()
+        }
+        binding.tagGroup.setOnCheckedStateChangeListener { group, _ ->
+            if (!updatingTagChips) {
+                selectedTag = checkedChipTag(group)?.ifEmpty { null }
+                saveFilters()
+                render()
+            }
         }
 
         binding.insightsButton.setOnClickListener {
@@ -90,6 +129,10 @@ class HomeFragment : Fragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        // Chip views die with the view, so force a rebuild after returning from
+        // another screen even when the tag set itself has not changed.
+        tagItems = emptyList()
+        updatingTagChips = false
         _binding = null
     }
 
@@ -110,7 +153,7 @@ class HomeFragment : Fragment() {
         options.forEach { (value, label) ->
             binding.statusGroup.addView(newChip(label, value))
         }
-        (binding.statusGroup.getChildAt(0) as? Chip)?.isChecked = true
+        checkChip(binding.statusGroup, selectedStatus)
     }
 
     private fun buildSortChips() {
@@ -126,7 +169,32 @@ class HomeFragment : Fragment() {
         options.forEach { (value, label) ->
             binding.sortGroup.addView(newChip(label, value))
         }
-        (binding.sortGroup.getChildAt(0) as? Chip)?.isChecked = true
+        checkChip(binding.sortGroup, selectedSort)
+    }
+
+    private fun buildRangeChips() {
+        val options = listOf(
+            "all" to getString(R.string.range_all),
+            "day" to getString(R.string.range_day),
+            "week" to getString(R.string.range_week),
+            "month" to getString(R.string.range_month),
+        )
+        options.forEach { (value, label) ->
+            binding.rangeGroup.addView(newChip(label, value))
+        }
+        checkChip(binding.rangeGroup, selectedRange)
+    }
+
+    private fun checkChip(group: ChipGroup, value: String) {
+        for (index in 0 until group.childCount) {
+            val chip = group.getChildAt(index) as? Chip ?: continue
+            if (chip.tag == value) {
+                chip.isChecked = true
+                return
+            }
+        }
+        // Fall back to the first chip if a saved value no longer exists.
+        (group.getChildAt(0) as? Chip)?.isChecked = true
     }
 
     private fun checkedChipTag(group: ChipGroup): String? {
@@ -139,39 +207,55 @@ class HomeFragment : Fragment() {
         val tags = (DecisionStates.SUGGESTED_TAGS + decisions.flatMap { it.tags })
             .distinct()
             .sorted()
-        if (tags == tagItems) return
+        if (tags == tagItems && binding.tagGroup.childCount > 0) return
 
         val previous = selectedTag
         tagItems = tags
 
+        updatingTagChips = true
         binding.tagGroup.removeAllViews()
         binding.tagGroup.addView(newChip(getString(R.string.all), ""))
         tags.forEach { tag -> binding.tagGroup.addView(newChip(tag, tag)) }
 
-        val index = if (previous == null) 0 else tags.indexOf(previous) + 1
-        (binding.tagGroup.getChildAt(index.coerceAtLeast(0)) as? Chip)?.isChecked = true
+        val keep = previous?.takeIf { tags.contains(it) }
+        checkChip(binding.tagGroup, keep ?: "")
+        updatingTagChips = false
 
-        if (previous != null && !tags.contains(previous)) {
+        if (previous != null && keep == null) {
             selectedTag = null
+            saveFilters()
         }
     }
 
+    private fun saveFilters() {
+        filterStore.save(
+            HomeFilters(
+                status = selectedStatus,
+                tag = selectedTag,
+                sort = selectedSort,
+                createdWithin = selectedRange,
+            ),
+        )
+    }
+
     private fun render() {
-        val status = checkedChipTag(binding.statusGroup) ?: "all"
-        val sort = checkedChipTag(binding.sortGroup) ?: "created-desc"
+        val rangeStart = rangeDays[selectedRange]?.let { days ->
+            System.currentTimeMillis() - days * DAY_MS
+        }
         val tagFilter = selectedTag
         val matches = allDecisions.filter { decision ->
             (tagFilter == null || decision.tags.contains(tagFilter)) &&
-                (status == "all" || decision.status == status)
+                (selectedStatus == "all" || decision.status == selectedStatus) &&
+                (rangeStart == null || (decision.createdAt?.toDate()?.time ?: 0L) >= rangeStart)
         }
 
         val due = matches.filter { it.isDue }.sortedBy { it.reviewDate?.seconds ?: Long.MAX_VALUE }
-        val recent = sortDecisions(matches, sort).take(20)
+        val recent = sortDecisions(matches, selectedSort).take(20)
 
         dueAdapter.submit(due)
         recentAdapter.submit(recent)
 
-        val showDue = status != "reviewed" && due.isNotEmpty()
+        val showDue = selectedStatus != "reviewed" && due.isNotEmpty()
         binding.dueHeader.isVisible = showDue
         binding.dueList.isVisible = showDue
         binding.recentHeader.isVisible = recent.isNotEmpty()
@@ -218,5 +302,9 @@ class HomeFragment : Fragment() {
 
     private fun openPostpone(decision: Decision) {
         (activity as? MainActivity)?.openPostpone(decision.id ?: return)
+    }
+
+    private companion object {
+        const val DAY_MS = 24L * 60 * 60 * 1000
     }
 }

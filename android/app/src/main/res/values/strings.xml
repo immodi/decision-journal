@@ -27,6 +27,10 @@
     <string name="sort_confidence_high">Confidence high</string>
     <string name="sort_confidence_low">Confidence low</string>
     <string name="sort_title">Title A–Z</string>
+    <string name="range_all">Any time</string>
+    <string name="range_day">Past day</string>
+    <string name="range_week">Past week</string>
+    <string name="range_month">Past month</string>
     <string name="choose_date">Choose a date</string>
     <string name="postpone_selected">New date: %1$s</string>
     <string name="insights">Insights</string>

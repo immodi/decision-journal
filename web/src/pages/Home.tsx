@@ -1,25 +1,42 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../hooks/useAuth';
 import { useDecisions } from '../hooks/useDecisions';
 import {
+  CREATED_WITHIN,
   DECISION_SORTS,
   isOverdue,
+  matchesCreatedWithin,
   SUGGESTED_TAGS,
   sortByReviewDate,
   sortDecisions,
+  type CreatedWithin,
   type DecisionSort,
 } from '../lib/decisions';
+import { loadHomeFilters, saveHomeFilters, type HomeFilters } from '../lib/homeFilters';
 import { buttonPrimary, mutedText, sectionTitle, select } from '../components/ui';
-import type { Decision, DecisionStatus } from '../types';
+import type { Decision } from '../types';
 import DecisionCard from '../components/DecisionCard';
 
-type StatusFilter = 'all' | DecisionStatus;
-
 export default function Home() {
+  const { user } = useAuth();
   const { decisions, loading, error } = useDecisions();
-  const [tag, setTag] = useState<string>('all');
-  const [status, setStatus] = useState<StatusFilter>('all');
-  const [sort, setSort] = useState<DecisionSort>('created-desc');
+  const [filters, setFilters] = useState<HomeFilters>(
+    () => loadHomeFilters(user?.uid ?? 'anonymous'),
+  );
+  const { tag, status, sort, createdWithin: range } = filters;
+
+  useEffect(() => {
+    if (user) saveHomeFilters(user.uid, filters);
+  }, [filters, user]);
+
+  useEffect(() => {
+    if (tag === 'all' || decisions.length === 0) return;
+    const knownTags = new Set([...SUGGESTED_TAGS, ...decisions.flatMap((entry) => entry.tags)]);
+    if (!knownTags.has(tag)) {
+      setFilters((current) => ({ ...current, tag: 'all' }));
+    }
+  }, [tag, decisions]);
 
   if (loading) return <p className={`${mutedText} pt-10 text-center`}>Loading decisions…</p>;
   if (error) {
@@ -34,6 +51,7 @@ export default function Home() {
   const matches = (entry: Decision): boolean => (
     (tag === 'all' || entry.tags.includes(tag))
     && (status === 'all' || entry.status === status)
+    && matchesCreatedWithin(entry, range)
   );
 
   const due = sortByReviewDate(decisions.filter(isOverdue)).filter(matches);
@@ -51,10 +69,26 @@ export default function Home() {
         </div>
         <div className="flex flex-wrap gap-2">
           <select
+            aria-label="Created within"
+            className={`${select} w-36`}
+            value={range}
+            onChange={(event) => setFilters((current) => ({
+              ...current,
+              createdWithin: event.target.value as CreatedWithin,
+            }))}
+          >
+            {CREATED_WITHIN.map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+          <select
             aria-label="Sort decisions"
             className={`${select} w-44`}
             value={sort}
-            onChange={(event) => setSort(event.target.value as DecisionSort)}
+            onChange={(event) => setFilters((current) => ({
+              ...current,
+              sort: event.target.value as DecisionSort,
+            }))}
           >
             {DECISION_SORTS.map(([value, label]) => (
               <option key={value} value={value}>{label}</option>
@@ -64,7 +98,10 @@ export default function Home() {
             aria-label="Filter by tag"
             className={`${select} w-32`}
             value={tag}
-            onChange={(event) => setTag(event.target.value)}
+            onChange={(event) => setFilters((current) => ({
+              ...current,
+              tag: event.target.value,
+            }))}
           >
             <option value="all">All tags</option>
             {tags.map((value) => <option key={value} value={value}>{value}</option>)}
@@ -73,7 +110,10 @@ export default function Home() {
             aria-label="Filter by status"
             className={`${select} w-32`}
             value={status}
-            onChange={(event) => setStatus(event.target.value as StatusFilter)}
+            onChange={(event) => setFilters((current) => ({
+              ...current,
+              status: event.target.value as HomeFilters['status'],
+            }))}
           >
             <option value="all">All statuses</option>
             <option value="open">Open</option>

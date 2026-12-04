@@ -8,6 +8,7 @@ import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.modi.decisionjournal.MainActivity
@@ -15,6 +16,7 @@ import com.modi.decisionjournal.R
 import com.modi.decisionjournal.data.Decision
 import com.modi.decisionjournal.data.DecisionStates
 import com.modi.decisionjournal.data.currentUid
+import com.modi.decisionjournal.databinding.DialogFiltersBinding
 import com.modi.decisionjournal.databinding.FragmentHomeBinding
 
 class HomeFragment : Fragment() {
@@ -34,8 +36,6 @@ class HomeFragment : Fragment() {
     private var selectedTag: String? = null
     private var selectedSort: String = "created-desc"
     private var selectedRange: String = "all"
-    private var tagItems: List<String> = emptyList()
-    private var updatingTagChips = false
     private var allDecisions: List<Decision> = emptyList()
 
     private val rangeDays: Map<String, Long> = mapOf(
@@ -83,33 +83,7 @@ class HomeFragment : Fragment() {
             selectedRange = filters.createdWithin
         }
 
-        buildStatusChips()
-        buildSortChips()
-        buildRangeChips()
-
-        binding.statusGroup.setOnCheckedStateChangeListener { _, _ ->
-            selectedStatus = checkedChipTag(binding.statusGroup) ?: "all"
-            saveFilters()
-            render()
-        }
-        binding.sortGroup.setOnCheckedStateChangeListener { _, _ ->
-            selectedSort = checkedChipTag(binding.sortGroup) ?: "created-desc"
-            saveFilters()
-            render()
-        }
-        binding.rangeGroup.setOnCheckedStateChangeListener { _, _ ->
-            selectedRange = checkedChipTag(binding.rangeGroup) ?: "all"
-            saveFilters()
-            render()
-        }
-        binding.tagGroup.setOnCheckedStateChangeListener { group, _ ->
-            if (!updatingTagChips) {
-                selectedTag = checkedChipTag(group)?.ifEmpty { null }
-                saveFilters()
-                render()
-            }
-        }
-
+        binding.filterButton.setOnClickListener { showFilters() }
         binding.insightsButton.setOnClickListener {
             (activity as? MainActivity)?.openInsights()
         }
@@ -122,18 +96,63 @@ class HomeFragment : Fragment() {
 
         viewModel.decisions.observe(viewLifecycleOwner) { decisions ->
             allDecisions = decisions
-            refreshTagChips(decisions)
             render()
         }
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
-        // Chip views die with the view, so force a rebuild after returning from
-        // another screen even when the tag set itself has not changed.
-        tagItems = emptyList()
-        updatingTagChips = false
         _binding = null
+    }
+
+    private fun showFilters() {
+        val dialog = BottomSheetDialog(requireContext())
+        val sheet = DialogFiltersBinding.inflate(layoutInflater)
+        dialog.setContentView(sheet.root)
+
+        val tags = tagOptions()
+        if (selectedTag != null && tags.none { it.first == selectedTag }) {
+            selectedTag = null
+            saveFilters()
+        }
+
+        populateChips(sheet.statusGroup, statusOptions(), selectedStatus)
+        populateChips(sheet.tagGroup, tags, selectedTag ?: "")
+        populateChips(sheet.rangeGroup, rangeOptions(), selectedRange)
+        populateChips(sheet.sortGroup, sortOptions(), selectedSort)
+
+        sheet.statusGroup.setOnCheckedStateChangeListener { group, _ ->
+            selectedStatus = checkedChipTag(group) ?: "all"
+            saveFilters()
+            render()
+        }
+        sheet.tagGroup.setOnCheckedStateChangeListener { group, _ ->
+            selectedTag = checkedChipTag(group)?.ifEmpty { null }
+            saveFilters()
+            render()
+        }
+        sheet.rangeGroup.setOnCheckedStateChangeListener { group, _ ->
+            selectedRange = checkedChipTag(group) ?: "all"
+            saveFilters()
+            render()
+        }
+        sheet.sortGroup.setOnCheckedStateChangeListener { group, _ ->
+            selectedSort = checkedChipTag(group) ?: "created-desc"
+            saveFilters()
+            render()
+        }
+
+        sheet.resetButton.setOnClickListener {
+            selectedStatus = "all"
+            selectedTag = null
+            selectedSort = "created-desc"
+            selectedRange = "all"
+            saveFilters()
+            render()
+            dialog.dismiss()
+        }
+        sheet.doneButton.setOnClickListener { dialog.dismiss() }
+        dialog.show()
     }
 
     private fun newChip(label: String, value: String): Chip = Chip(requireContext()).apply {
@@ -144,45 +163,16 @@ class HomeFragment : Fragment() {
         isClickable = true
     }
 
-    private fun buildStatusChips() {
-        val options = listOf(
-            "all" to getString(R.string.all),
-            "open" to getString(R.string.open),
-            "reviewed" to getString(R.string.reviewed),
-        )
+    private fun populateChips(
+        group: ChipGroup,
+        options: List<Pair<String, String>>,
+        selected: String,
+    ) {
+        group.removeAllViews()
         options.forEach { (value, label) ->
-            binding.statusGroup.addView(newChip(label, value))
+            group.addView(newChip(label, value))
         }
-        checkChip(binding.statusGroup, selectedStatus)
-    }
-
-    private fun buildSortChips() {
-        val options = listOf(
-            "created-desc" to getString(R.string.sort_newest),
-            "created-asc" to getString(R.string.sort_oldest),
-            "review-asc" to getString(R.string.sort_review_soonest),
-            "review-desc" to getString(R.string.sort_review_latest),
-            "confidence-desc" to getString(R.string.sort_confidence_high),
-            "confidence-asc" to getString(R.string.sort_confidence_low),
-            "title-asc" to getString(R.string.sort_title),
-        )
-        options.forEach { (value, label) ->
-            binding.sortGroup.addView(newChip(label, value))
-        }
-        checkChip(binding.sortGroup, selectedSort)
-    }
-
-    private fun buildRangeChips() {
-        val options = listOf(
-            "all" to getString(R.string.range_all),
-            "day" to getString(R.string.range_day),
-            "week" to getString(R.string.range_week),
-            "month" to getString(R.string.range_month),
-        )
-        options.forEach { (value, label) ->
-            binding.rangeGroup.addView(newChip(label, value))
-        }
-        checkChip(binding.rangeGroup, selectedRange)
+        checkChip(group, selected)
     }
 
     private fun checkChip(group: ChipGroup, value: String) {
@@ -203,29 +193,35 @@ class HomeFragment : Fragment() {
         return group.findViewById<Chip>(id)?.tag as? String
     }
 
-    private fun refreshTagChips(decisions: List<Decision>) {
-        val tags = (DecisionStates.SUGGESTED_TAGS + decisions.flatMap { it.tags })
+    private fun statusOptions(): List<Pair<String, String>> = listOf(
+        "all" to getString(R.string.all),
+        "open" to getString(R.string.open),
+        "reviewed" to getString(R.string.reviewed),
+    )
+
+    private fun tagOptions(): List<Pair<String, String>> {
+        val tags = (DecisionStates.SUGGESTED_TAGS + allDecisions.flatMap { it.tags })
             .distinct()
             .sorted()
-        if (tags == tagItems && binding.tagGroup.childCount > 0) return
-
-        val previous = selectedTag
-        tagItems = tags
-
-        updatingTagChips = true
-        binding.tagGroup.removeAllViews()
-        binding.tagGroup.addView(newChip(getString(R.string.all), ""))
-        tags.forEach { tag -> binding.tagGroup.addView(newChip(tag, tag)) }
-
-        val keep = previous?.takeIf { tags.contains(it) }
-        checkChip(binding.tagGroup, keep ?: "")
-        updatingTagChips = false
-
-        if (previous != null && keep == null) {
-            selectedTag = null
-            saveFilters()
-        }
+        return listOf("" to getString(R.string.all_tags)) + tags.map { it to it }
     }
+
+    private fun rangeOptions(): List<Pair<String, String>> = listOf(
+        "all" to getString(R.string.range_all),
+        "day" to getString(R.string.range_day),
+        "week" to getString(R.string.range_week),
+        "month" to getString(R.string.range_month),
+    )
+
+    private fun sortOptions(): List<Pair<String, String>> = listOf(
+        "created-desc" to getString(R.string.sort_newest),
+        "created-asc" to getString(R.string.sort_oldest),
+        "review-asc" to getString(R.string.sort_review_soonest),
+        "review-desc" to getString(R.string.sort_review_latest),
+        "confidence-desc" to getString(R.string.sort_confidence_high),
+        "confidence-asc" to getString(R.string.sort_confidence_low),
+        "title-asc" to getString(R.string.sort_title),
+    )
 
     private fun saveFilters() {
         filterStore.save(
@@ -264,6 +260,26 @@ class HomeFragment : Fragment() {
         binding.emptyText.isVisible = allDecisions.isEmpty()
         binding.nothingMatches.isVisible =
             allDecisions.isNotEmpty() && due.isEmpty() && recent.isEmpty()
+        updateFilterSummary()
+    }
+
+    private fun updateFilterSummary() {
+        val parts = mutableListOf<String>()
+        if (selectedStatus != "all") {
+            statusOptions().firstOrNull { it.first == selectedStatus }?.second?.let { parts += it }
+        }
+        selectedTag?.let { parts += it }
+        if (selectedRange != "all") {
+            rangeOptions().firstOrNull { it.first == selectedRange }?.second?.let { parts += it }
+        }
+        if (selectedSort != "created-desc") {
+            sortOptions().firstOrNull { it.first == selectedSort }?.second?.let { parts += it }
+        }
+        binding.filterSummary.text = if (parts.isEmpty()) {
+            getString(R.string.filters_all)
+        } else {
+            parts.joinToString(" · ")
+        }
     }
 
     private fun sortDecisions(list: List<Decision>, sort: String): List<Decision> = when (sort) {

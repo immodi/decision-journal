@@ -31,6 +31,15 @@
     <string name="range_day">Past day</string>
     <string name="range_week">Past week</string>
     <string name="range_month">Past month</string>
+    <string name="filters">Filters</string>
+    <string name="filters_hint">Choose what to show and how to order it.</string>
+    <string name="filters_all">All decisions</string>
+    <string name="filter_status">Status</string>
+    <string name="filter_tag">Tag</string>
+    <string name="filter_created">Created</string>
+    <string name="filter_sort">Sort</string>
+    <string name="filter_reset">Reset</string>
+    <string name="filter_done">Done</string>
     <string name="choose_date">Choose a date</string>
     <string name="postpone_selected">New date: %1$s</string>
     <string name="insights">Insights</string>
